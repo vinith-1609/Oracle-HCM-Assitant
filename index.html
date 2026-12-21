@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fusion HCM Assistant</title>
+<style>
+  :root {
+    --bg: #f6f5f2;
+    --panel: #ffffff;
+    --ink: #1d232a;
+    --muted: #5f6b76;
+    --line: #e3e0d9;
+    --accent: #0f5c63;
+    --accent-ink: #ffffff;
+    --accent-soft: #e3efef;
+    --user: #0f5c63;
+    --code-bg: #f1efea;
+    --error: #a1312a;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .mark {
+    width: 40px; height: 34px; border-radius: 8px;
+    background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; font-weight: 700; font-size: 12px; letter-spacing: .3px;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  header .spacer { flex: 1; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    padding: 7px 14px;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  main { flex: 1; overflow-y: auto; }
+  #chat { max-width: 860px; margin: 0 auto; padding: 24px 20px 12px; }
+
+  .welcome { text-align: center; padding: 48px 8px 24px; }
+  .welcome h2 { font-size: 24px; margin: 0 0 6px; font-weight: 600; }
+  .welcome p { color: var(--muted); margin: 0 0 24px; }
+  .examples { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; text-align: left; max-width: 680px; margin: 0 auto; }
+  @media (max-width: 600px) { .examples { grid-template-columns: 1fr; } }
+  .examples button {
+    padding: 12px 14px; border-radius: var(--radius); background: var(--panel);
+    color: var(--ink); line-height: 1.45; text-align: left;
+    display: flex; flex-direction: column; justify-content: flex-start;
+  }
+  .examples button span { display: block; font-size: 12px; color: var(--accent); font-weight: 600; margin-bottom: 2px; }
+
+  .msg { margin: 0 0 22px; display: flex; }
+  .msg.user { justify-content: flex-end; }
+  .msg.user .bubble {
+    background: var(--user); color: var(--accent-ink);
+    padding: 10px 14px; border-radius: var(--radius) var(--radius) 4px var(--radius);
+    max-width: 78%; white-space: pre-wrap; word-wrap: break-word;
+  }
+  .msg.bot .bubble {
+    background: var(--panel); border: 1px solid var(--line);
+    padding: 14px 18px; border-radius: 4px var(--radius) var(--radius) var(--radius);
+    width: 100%; overflow-x: auto;
+  }
+  .msg.error .bubble { border-color: var(--error); color: var(--error); }
+
+  .bubble h1, .bubble h2, .bubble h3, .bubble h4 { font-size: 15.5px; margin: 16px 0 6px; }
+  .bubble h1:first-child, .bubble h2:first-child, .bubble h3:first-child, .bubble p:first-child { margin-top: 0; }
+  .bubble p { margin: 0 0 10px; }
+  .bubble ul, .bubble ol { margin: 0 0 10px; padding-left: 22px; }
+  .bubble li { margin: 3px 0; }
+  .bubble a { color: var(--accent); }
+  .bubble code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 13px; background: var(--code-bg); padding: 1px 5px; border-radius: 4px;
+  }
+  .codeblock { position: relative; margin: 6px 0 12px; }
+  .codeblock pre {
+    margin: 0; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 12px 14px; overflow-x: auto;
+  }
+  .codeblock pre code { background: none; padding: 0; font-size: 12.5px; line-height: 1.55; white-space: pre; }
+  .codeblock .tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
+  .codeblock .tools button { font-size: 12px; padding: 3px 9px; }
+  .codeblock pre { padding-top: 34px; }
+  .bubble table { border-collapse: collapse; margin: 6px 0 12px; font-size: 13.5px; }
+  .bubble th, .bubble td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  .bubble th { background: var(--code-bg); font-weight: 600; }
+
+  .extras { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+  .extras h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .extras ul { margin: 0 0 8px; padding-left: 18px; }
+  .model { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+  .retry { margin-top: 10px; font-size: 13px; }
+
+  .thinking { color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  .dots span {
+    display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%;
+    background: var(--accent); animation: blink 1.2s infinite ease-in-out;
+  }
+  .dots span:nth-child(2) { animation-delay: .2s; }
+  .dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+
+  footer { background: var(--bg); padding: 8px 20px 16px; }
+  form { max-width: 860px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-end; }
+  textarea {
+    flex: 1; resize: none; font: inherit; color: var(--ink);
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+    padding: 11px 14px; max-height: 200px; min-height: 46px;
+  }
+  #send { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); padding: 11px 20px; font-weight: 600; }
+  #send:disabled { opacity: .5; cursor: default; }
+  .note { max-width: 860px; margin: 6px auto 0; font-size: 12px; color: var(--muted); text-align: center; }
+
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; max-width: 380px; }
+  dialog::backdrop { background: rgba(0,0,0,.3); }
+  dialog input { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0 12px; }
+
+  @media (max-width: 600px) {
+    header p { display: none; }
+    .msg.user .bubble { max-width: 90%; }
+    .msg.bot .bubble { padding: 12px 14px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="mark" aria-hidden="true">HCM</div>
+  <div>
+    <h1>Fusion HCM Assistant</h1>
+    <p>Oracle Fusion Cloud HCM: setup, HDL, formulas, reports, security and more</p>
+  </div>
+  <div class="spacer"></div>
+  <button id="newChat" type="button">New chat</button>
+</header>
+
+<main id="scroller">
+  <div id="chat">
+    <section class="welcome" id="welcome">
+      <h2>Ask anything about Fusion HCM</h2>
+      <p>Questions, setups, HDL loads, formulas, reports and full projects across every Fusion HCM module.</p>
+      <div class="examples">
+        <button type="button"><span>Compensation</span>How do I update salary range differentials with HDL?</button>
+        <button type="button"><span>Core HR</span>How do I create a new position and link it to a grade?</button>
+        <button type="button"><span>Absence</span>How do I set up an accrual absence plan with carryover limits?</button>
+        <button type="button"><span>Reporting</span>Which OTBI subject area shows assignment salary history?</button>
+        <button type="button"><span>Projects</span>Give me the setup sequence and test scenarios for a Core HR implementation</button>
+        <button type="button"><span>Payroll</span>How do I create a recurring earnings element and attach it to workers?</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Ask a Fusion HCM question..." aria-label="Your question"></textarea>
+    <button id="send" type="submit">Send</button>
+  </form>
+  <div class="note">Answers are guidance. Test changes in a non-production environment first, and don't enter employee personal data.</div>
+</footer>
+
+<dialog id="keyDialog">
+  <form method="dialog" id="keyForm">
+    <strong>Access key needed</strong>
+    <div style="font-size:13px;color:var(--muted);margin-top:4px">Ask your administrator for the assistant's access key.</div>
+    <input id="keyInput" type="password" autocomplete="off" aria-label="Access key">
+    <button type="submit" id="send-key" style="background:var(--accent);color:#fff;border-color:var(--accent)">Continue</button>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- small storage helpers (storage can be unavailable) ----------
+  function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function save(key, val) { try { if (val == null) localStorage.removeItem(key); else localStorage.setItem(key, val); } catch (e) {} }
+
+  var accessKey = load("hcm.key") || "";
+  var history = [];
+  try { history = JSON.parse(load("hcm.history") || "[]") || []; } catch (e) { history = []; }
+  var MAX_STORED = 20;
+  var busy = false;
+
+  var chat = document.getElementById("chat");
+  var scroller = document.getElementById("scroller");
+  var welcome = document.getElementById("welcome");
+  var form = document.getElementById("form");
+  var input = document.getElementById("input");
+  var send = document.getElementById("send");
+
+  // ---------- minimal, safe Markdown rendering ----------
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function inline(s) {
+    // s is already escaped
+    var codes = [];
+    s = s.replace(/`([^`]+)`/g, function (_, c) { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, "$1<em>$2</em>");
+    s = s.replace(/\u0000(\d+)\u0000/g, function (_, i) { return "<code>" + codes[+i] + "</code>"; });
+    return s;
+  }
+  function splitRow(line) {
+    var t = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+    return t.split("|").map(function (c) { return c.trim(); });
+  }
+  function renderBlocks(text) {
+    var lines = text.split("\n");
+    var out = [];
+    var i = 0;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.trim()) { i++; continue; }
+
+      var h = line.match(/^(#{1,4})\s+(.*)$/);
+      if (h) { var lvl = Math.min(h[1].length + 1, 4); out.push("<h" + lvl + ">" + inline(esc(h[2])) + "</h" + lvl + ">"); i++; continue; }
+
+      if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+        var head = splitRow(line);
+        i += 2;
+        var rows = [];
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(splitRow(lines[i])); i++; }
+        var t = "<table><thead><tr>" + head.map(function (c) { return "<th>" + inline(esc(c)) + "</th>"; }).join("") + "</tr></thead><tbody>";
+        rows.forEach(function (r) { t += "<tr>" + r.map(function (c) { return "<td>" + inline(esc(c)) + "</td>"; }).join("") + "</tr>"; });
+        out.push(t + "</tbody></table>");
+        continue;
+      }
+
+      if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+        var ordered = /^\s*\d+[.)]\s+/.test(line);
+        var items = [];
+        while (i < lines.length && (/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))) {
+          var m = lines[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+          if (m) items.push({ indent: m[1].length, text: m[3] });
+          else items[items.length - 1].text += " " + lines[i].trim();
+          i++;
+        }
+        out.push(renderList(items, ordered));
+        continue;
+      }
+
+      var para = [line];
+      i++;
+      while (i < lines.length && lines[i].trim() && !/^(#{1,4})\s/.test(lines[i]) &&
+             !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !/^\s*\|.*\|\s*$/.test(lines[i])) {
+        para.push(lines[i]); i++;
+      }
+      out.push("<p>" + para.map(function (p) { return inline(esc(p)); }).join("<br>") + "</p>");
+    }
+    return out.join("");
+  }
+  function renderList(items, ordered) {
+    var base = items.length ? items[0].indent : 0;
+    var tag = ordered ? "ol" : "ul";
+    var html = "<" + tag + ">";
+    var k = 0;
+    while (k < items.length) {
+      html += "<li>" + inline(esc(items[k].text));
+      var children = [];
+      k++;
+      while (k < items.length && items[k].indent > base) { children.push(items[k]); k++; }
+      if (children.length) html += renderList(children, false);
+      html += "</li>";
+    }
+    return html + "</" + tag + ">";
+  }
+  function renderMarkdown(md) {
+    // Fenced code blocks are kept verbatim; everything between them is Markdown prose.
+    var html = "";
+    var re = /```([^\n`]*)\n([\s\S]*?)```/g;
+    var last = 0, m;
+    while ((m = re.exec(md)) !== null) {
+      html += renderBlocks(md.slice(last, m.index));
+      html += '<div class="codeblock"><div class="tools"><button type="button" class="copy">Copy</button>' +
+              '<button type="button" class="dl">Download</button></div><pre><code>' +
+              esc(m[2].replace(/\n$/, "")) + "</code></pre></div>";
+      last = re.lastIndex;
+    }
+    html += renderBlocks(md.slice(last));
+    return html;
+  }
+
+  // ---------- UI ----------
+  function scrollDown() { scroller.scrollTop = scroller.scrollHeight; }
+
+  function addUser(text) {
+    welcome.style.display = "none";
+    var el = document.createElement("div");
+    el.className = "msg user";
+    var b = document.createElement("div");
+    b.className = "bubble";
+    b.textContent = text;
+    el.appendChild(b);
+    chat.appendChild(el);
+    scrollDown();
+  }
+
+  function addThinking() {
+    var el = document.createElement("div");
+    el.className = "msg bot";
+    el.innerHTML = '<div class="bubble thinking"><span class="dots"><span></span><span></span><span></span></span>Searching Oracle documentation and writing an answer...</div>';
+    chat.appendChild(el);
+    scrollDown();
+    return el;
+  }
+
+  function fillBot(el, data) {
+    var html = renderMarkdown(data.answer || "(No answer returned.)");
+    var extras = "";
+    if (data.sources && data.sources.length) {
+      extras += "<h4>Oracle pages searched</h4><ul>" + data.sources.slice(0, 6).map(function (s) {
+        var url = /^https?:\/\//.test(s.url) ? s.url : "#";
+        return '<li><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.title || s.url) + "</a></li>";
+      }).join("") + "</ul>";
+    }
+    el.innerHTML = '<div class="bubble">' + html + (extras ? '<div class="extras">' + extras + "</div>" : "") +
+      (data.model ? '<div class="model">Answered by ' + esc(data.model) + " (free model). Check important details against Oracle's documentation.</div>" : "") +
+      "</div>";
+  }
+
+  function addError(el, text, question) {
+    el.className = "msg bot error";
+    el.innerHTML = '<div class="bubble"><div class="etext"></div></div>';
+    el.querySelector(".etext").textContent = text;
+    if (question) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "retry"; b.textContent = "Try again";
+      b.addEventListener("click", function () { el.remove(); ask(question, true); });
+      el.firstChild.appendChild(b);
+    }
+  }
+
+  function headers() {
+    var h = { "Content-Type": "application/json" };
+    if (accessKey) h["X-Access-Key"] = accessKey;
+    return h;
+  }
+
+  function askForKey() {
+    return new Promise(function (resolve) {
+      var dlg = document.getElementById("keyDialog");
+      var inp = document.getElementById("keyInput");
+      inp.value = "";
+      dlg.addEventListener("close", function onClose() {
+        dlg.removeEventListener("close", onClose);
+        accessKey = inp.value.trim();
+        save("hcm.key", accessKey || null);
+        resolve(!!accessKey);
+      });
+      dlg.showModal();
+      inp.focus();
+    });
+  }
+
+  function post(path, body) {
+    return fetch(path, { method: "POST", headers: headers(), body: JSON.stringify(body) }).then(function (r) {
+      if (r.status === 401) {
+        return askForKey().then(function (ok) {
+          if (!ok) throw new Error("An access key is needed to use the assistant.");
+          return post(path, body);
+        });
+      }
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) throw new Error(data.detail || ("Request failed (" + r.status + ")."));
+        return data;
+      });
+    });
+  }
+
+  function remember(role, content) {
+    history.push({ role: role, content: content });
+    if (history.length > MAX_STORED) history = history.slice(-MAX_STORED);
+    save("hcm.history", JSON.stringify(history));
+  }
+
+  function ask(question, isRetry) {
+    if (busy || !question.trim()) return;
+    busy = true; send.disabled = true;
+    if (!isRetry) addUser(question);
+    var el = addThinking();
+    var slow = setTimeout(function () {
+      var t = el.querySelector(".thinking");
+      if (t) t.lastChild.textContent = "Still working. Free models can be slow when busy...";
+    }, 20000);
+    var past = history.slice(-6);
+    post("/api/ask", { question: question, history: past })
+      .then(function (data) {
+        fillBot(el, data);
+        remember("user", question);
+        remember("assistant", data.answer || "");
+      })
+      .catch(function (err) { addError(el, err.message, question); })
+      .then(function () { clearTimeout(slow); busy = false; send.disabled = false; scrollDown(); input.focus(); });
+  }
+
+  function fileNameFor(code) {
+    var m = code.match(/^\s*METADATA\|([A-Za-z0-9_]+)/m);
+    if (m) return m[1] + ".dat";
+    if (/^\s*(DEFAULT FOR|INPUTS ARE|RETURN\b)/im.test(code)) return "formula.txt";
+    if (/^\s*SELECT\b/i.test(code)) return "query.sql";
+    if (/^\s*[{\[]/.test(code)) return "payload.json";
+    return "snippet.txt";
+  }
+
+  function downloadText(name, text) {
+    var blob = new Blob([text.replace(/\n?$/, "\n")], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  function restore() {
+    if (!history.length) return;
+    welcome.style.display = "none";
+    history.forEach(function (t) {
+      if (t.role === "user") addUser(t.content);
+      else {
+        var el = document.createElement("div");
+        el.className = "msg bot";
+        chat.appendChild(el);
+        fillBot(el, { answer: t.content });
+      }
+    });
+    scrollDown();
+  }
+
+  // ---------- events ----------
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var q = input.value;
+    input.value = ""; input.style.height = "";
+    ask(q);
+  });
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+  });
+  input.addEventListener("input", function () {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 200) + "px";
+  });
+  document.querySelectorAll(".examples button").forEach(function (b) {
+    b.addEventListener("click", function () { ask(b.lastChild.textContent.trim()); });
+  });
+  chat.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t.classList) return;
+    if (t.classList.contains("copy") || t.classList.contains("dl")) {
+      var code = t.closest(".codeblock").querySelector("code").textContent;
+      if (t.classList.contains("dl")) { downloadText(fileNameFor(code), code); return; }
+      var done = function () { t.textContent = "Copied"; setTimeout(function () { t.textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(code).then(done, function () {});
+      else { var ta = document.createElement("textarea"); ta.value = code; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (x) {} ta.remove(); }
+    }
+  });
+  document.getElementById("newChat").addEventListener("click", function () {
+    if (busy) return;
+    history = []; save("hcm.history", null);
+    Array.prototype.slice.call(chat.querySelectorAll(".msg")).forEach(function (m) { m.remove(); });
+    welcome.style.display = "";
+    input.focus();
+  });
+
+  restore();
+  input.focus();
+})();
+</script>
+</body>
+</html>
