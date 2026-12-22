@@ -81,13 +81,14 @@ def page() -> FileResponse:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "models_configured": len(assistant.chain.slots)}
+    return {"status": "ok", "version": assistant.VERSION, "models_configured": len(assistant.chain.slots)}
 
 
 @app.get("/api/status")
 def status() -> dict:
     models = assistant.chain.status()
     return {
+        "version": assistant.VERSION,
         "available": sum(m["available"] for m in models),
         "models": models,
         "telegram": {

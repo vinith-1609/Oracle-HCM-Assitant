@@ -32,6 +32,7 @@ QUESTIONS_PER_HOUR = int(os.getenv("QUESTIONS_PER_HOUR", "40"))  # per visitor; 
 MAX_QUESTION_CHARS = 4000
 HISTORY_MESSAGES = 6          # last 3 questions and answers
 HISTORY_CHARS = 1200          # each earlier message is shortened to this
+CONTINUE_RE = re.compile(r"^\s*(please\s+)?(continue|go on|carry on|keep going|more|rest of it|finish( it)?)\b", re.I)
 
 chain = ModelChain()
 
@@ -107,13 +108,20 @@ def detect_role(question: str, history: list[dict]) -> tuple[str, str] | None:
 
 def build_messages(question: str, history: list[dict], context: str) -> list[dict]:
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-    for turn in history[-HISTORY_MESSAGES:]:
+    recent = history[-HISTORY_MESSAGES:]
+    wants_more = bool(CONTINUE_RE.match(question))
+    for i, turn in enumerate(recent):
         role = turn.get("role")
         text = (turn.get("content") or "").strip()
         if role not in {"user", "assistant"} or not text:
             continue
         if len(text) > HISTORY_CHARS:
-            text = text[:HISTORY_CHARS] + " [...]"
+            is_last_answer = role == "assistant" and i == len(recent) - 1
+            if wants_more and is_last_answer:
+                # "continue": show where the previous answer stopped.
+                text = "[...] " + text[-HISTORY_CHARS:]
+            else:
+                text = text[:HISTORY_CHARS] + " [...]"
         messages.append({"role": role, "content": text})
     # Models expect user/assistant to alternate; drop a leading assistant turn and a trailing user turn.
     while len(messages) > 1 and messages[1]["role"] == "assistant":
@@ -126,8 +134,9 @@ def build_messages(question: str, history: list[dict], context: str) -> list[dic
     if role:
         name, area = role
         content += (
-            f"\n\n[Note for the answer: the person is asking as {name}. Give only the steps for that role, "
-            f"which usually start from {area}. Don't give steps for other roles unless they ask.]"
+            f"\n\n[Private instruction, never mention it: the person is {name}. Write the steps for that role, "
+            f"which usually start from {area}. Don't comment on roles or explain what you left out. "
+            f"Still include the usual 'Before you start' prerequisites, such as the job roles and privileges needed.]"
         )
     if context:
         content += (
@@ -136,6 +145,37 @@ def build_messages(question: str, history: list[dict], context: str) -> list[dic
         )
     messages.append({"role": "user", "content": content})
     return messages
+
+
+# ---------------------------------------------------------------- tidy answers
+VERSION = "2026-12-22.7"
+
+_ROLE_WORDS = r"(hr|human resources?|specialist|administrator|admin|line manager|manager|employee)"
+_ROLE_HEADING = re.compile(
+    r"^\s*[#>*_\s]*\(?\s*answer\s*(?:[-\u2013\u2014:(]|\bwritten\b|\bfor\b|\bis\b)[^\n]*\b" + _ROLE_WORDS + r"\b",
+    re.I,
+)
+_ROLE_REMARK = re.compile(
+    r"(written for|you asked for|only that is shown|only the [^.\n]{0,40} path|would (use|work from|go to)\s+(my team|me\b)"
+    r"|if (you are|you're|you need)[^.\n]{0,60}\b(manager|employee)\b[^.\n]{0,80}\b(my team|me)\b"
+    r"|typical entry point for hr)",
+    re.I,
+)
+
+
+def tidy(text: str) -> str:
+    """Remove remarks about which role an answer is written for. Free models add them despite instructions."""
+    kept = []
+    for line in text.split("\n"):
+        short = len(line) < 400
+        if len(line) < 90 and _ROLE_HEADING.match(line):  # a short heading like "Answer - HR Specialist"
+            continue
+        if short and _ROLE_REMARK.search(line) and not re.match(r"^\s*(\d+[.)]|[-*\u2022])\s", line):
+            continue
+        kept.append(line)
+    out = "\n".join(kept)
+    out = re.sub(r"\n{3,}", "\n\n", out).strip()
+    return out or text
 
 
 def answer(question: str, history: list[dict], visitor: str) -> dict:
@@ -164,4 +204,4 @@ def answer(question: str, history: list[dict], visitor: str) -> dict:
         ) from busy
 
     log.info("answered in %.1fs with %s (%d sources)", time.time() - started, model, len(research["sources"]))
-    return {"answer": text, "sources": research["sources"], "model": model}
+    return {"answer": tidy(text), "sources": research["sources"], "model": model}
