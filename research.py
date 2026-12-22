@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlparse
@@ -27,7 +28,8 @@ SEARCH_ENABLED = os.getenv("DOC_SEARCH", "on").lower() not in {"off", "0", "fals
 SEARCH_TIMEOUT = 8
 FETCH_TIMEOUT = 8
 MAX_RESULTS = 5
-PAGE_EXCERPT_CHARS = 2200
+PAGE_EXCERPT_CHARS = 1600   # per page; two pages are read
+PAGES_TO_READ = 2
 SNIPPET_CHARS = 260
 NOTES_CHARS = 900
 CACHE_SECONDS = 6 * 3600
@@ -184,6 +186,19 @@ def notes_excerpt(question: str) -> str:
 
 
 # ---------------------------------------------------------------- combined
+def rank_results(results: list[dict], terms: list[str]) -> list[dict]:
+    """Put the pages whose title and summary best match the question first."""
+    def score(item):
+        pos, r = item
+        title = r["title"].lower()
+        body = r["snippet"].lower()
+        s = sum(3 for t in terms if t in title) + sum(1 for t in terms if t in body)
+        if "docs.oracle.com" in r["url"]:
+            s += 2
+        return (-s, pos)  # ties keep the search engine's order
+    return [r for _, r in sorted(enumerate(results), key=score)]
+
+
 def gather_context(question: str) -> dict:
     """Return {'context': str, 'sources': [{title,url}]} for the question."""
     key = " ".join(sorted(set(keywords(question))))[:300]
@@ -201,13 +216,24 @@ def gather_context(question: str) -> dict:
     if SEARCH_ENABLED:
         results = web_search(question)
         if results:
-            docs = [r for r in results if "docs.oracle.com" in r["url"]] or results
-            excerpt = best_excerpt(page_text(docs[0]["url"]), keywords(question))
-            if excerpt:
-                parts.append(f"Oracle documentation: {docs[0]['title']}\n{docs[0]['url']}\n{excerpt}")
-            listing = "\n".join(f"- {r['title']} ({r['url']}): {r['snippet']}" for r in results)
-            parts.append("Other search results:\n" + listing)
-            sources = [{"title": r["title"], "url": r["url"]} for r in results]
+            terms = keywords(question)
+            ranked = rank_results(results, terms)
+            docs = [r for r in ranked if "docs.oracle.com" in r["url"]] or ranked
+            to_read = docs[:PAGES_TO_READ]
+            # Read the best pages at the same time to keep answers quick.
+            with ThreadPoolExecutor(max_workers=len(to_read)) as pool:
+                texts = list(pool.map(lambda r: page_text(r["url"]), to_read))
+            read_urls = set()
+            for r, text in zip(to_read, texts):
+                excerpt = best_excerpt(text, terms)
+                if excerpt:
+                    parts.append(f"Oracle documentation: {r['title']}\n{r['url']}\n{excerpt}")
+                    read_urls.add(r["url"])
+            others = [r for r in ranked if r["url"] not in read_urls][:3]
+            if others:
+                listing = "\n".join(f"- {r['title']} ({r['url']}): {r['snippet']}" for r in others)
+                parts.append("Other search results:\n" + listing)
+            sources = [{"title": r["title"], "url": r["url"]} for r in ranked]
 
     result = {"context": "\n\n".join(parts), "sources": sources}
     if key and (sources or notes):

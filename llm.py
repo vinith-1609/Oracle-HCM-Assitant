@@ -186,10 +186,13 @@ class ModelChain:
                         temperature=0.2,
                         **params,
                     )
-                    text = _clean(resp.choices[0].message.content if resp.choices else "")
+                    choice = resp.choices[0] if resp.choices else None
+                    text = _clean(choice.message.content if choice else "")
                     if not text:
                         self._rest(slot, REST_SERVER_ERROR, "empty answer")
                         break
+                    if getattr(choice, "finish_reason", "") == "length":
+                        text += "\n\n*(This answer was cut off because it was long. Ask \"continue\" to get the rest.)*"
                     slot.answered += 1
                     return text, slot.label
                 except openai.RateLimitError as exc:
