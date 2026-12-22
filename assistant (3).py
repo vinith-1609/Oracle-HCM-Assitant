@@ -148,11 +148,11 @@ def build_messages(question: str, history: list[dict], context: str) -> list[dic
 
 
 # ---------------------------------------------------------------- tidy answers
-VERSION = "2026-12-22.4"
+VERSION = "2026-12-22.6"
 
 _ROLE_WORDS = r"(hr|human resources?|specialist|administrator|admin|line manager|manager|employee)"
 _ROLE_HEADING = re.compile(
-    r"^\s*[#>*_\s]*\(?\s*answer\s*(?:[-\u2013\u2014:]|\bwritten\b|\bfor\b|\bis\b)[^\n]*\b" + _ROLE_WORDS + r"\b",
+    r"^\s*[#>*_\s]*\(?\s*answer\s*(?:[-\u2013\u2014:(]|\bwritten\b|\bfor\b|\bis\b)[^\n]*\b" + _ROLE_WORDS + r"\b",
     re.I,
 )
 _ROLE_REMARK = re.compile(
