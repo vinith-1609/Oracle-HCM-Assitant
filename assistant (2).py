@@ -147,6 +147,37 @@ def build_messages(question: str, history: list[dict], context: str) -> list[dic
     return messages
 
 
+# ---------------------------------------------------------------- tidy answers
+VERSION = "2026-12-22.5"
+
+_ROLE_WORDS = r"(hr|human resources?|specialist|administrator|admin|line manager|manager|employee)"
+_ROLE_HEADING = re.compile(
+    r"^\s*[#>*_\s]*\(?\s*answer\s*(?:[-\u2013\u2014:(]|\bwritten\b|\bfor\b|\bis\b)[^\n]*\b" + _ROLE_WORDS + r"\b",
+    re.I,
+)
+_ROLE_REMARK = re.compile(
+    r"(written for|you asked for|only that is shown|only the [^.\n]{0,40} path|would (use|work from|go to)\s+(my team|me\b)"
+    r"|if (you are|you're|you need)[^.\n]{0,60}\b(manager|employee)\b[^.\n]{0,80}\b(my team|me)\b"
+    r"|typical entry point for hr)",
+    re.I,
+)
+
+
+def tidy(text: str) -> str:
+    """Remove remarks about which role an answer is written for. Free models add them despite instructions."""
+    kept = []
+    for line in text.split("\n"):
+        short = len(line) < 400
+        if len(line) < 90 and _ROLE_HEADING.match(line):  # a short heading like "Answer - HR Specialist"
+            continue
+        if short and _ROLE_REMARK.search(line) and not re.match(r"^\s*(\d+[.)]|[-*\u2022])\s", line):
+            continue
+        kept.append(line)
+    out = "\n".join(kept)
+    out = re.sub(r"\n{3,}", "\n\n", out).strip()
+    return out or text
+
+
 def answer(question: str, history: list[dict], visitor: str) -> dict:
     question = (question or "").strip()
     if not question:
@@ -173,4 +204,4 @@ def answer(question: str, history: list[dict], visitor: str) -> dict:
         ) from busy
 
     log.info("answered in %.1fs with %s (%d sources)", time.time() - started, model, len(research["sources"]))
-    return {"answer": text, "sources": research["sources"], "model": model}
+    return {"answer": tidy(text), "sources": research["sources"], "model": model}
